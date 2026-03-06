@@ -1,0 +1,109 @@
+# LangGraph Sequential AI Agent for SwasthyaSaathi
+
+A **single, sequential AI agent** built with LangGraph that follows one clear pipeline, exactly matching the product flow:
+
+```
+User Input → Collect Symptoms (3-6 Qs) → Classify Severity → AI Analysis
+→ Suggest Remedies → Connect Doctor / Call Emergency → Guide Until Help Arrives
+```
+
+## User Review Required
+
+> [!IMPORTANT]
+> **No breaking changes.** Existing API endpoints stay identical. The LangGraph agent replaces the internal engine powering `/api/symptom-agent/*` routes.
+
+> [!WARNING]
+> **New dependencies:** `langgraph`, `langchain-google-genai`, `langchain-core`, `transformers`, `torch`. The `torch` package is ~200MB.
+
+---
+
+## Agent Sequence (One Graph, One Flow)
+
+The single LangGraph `StateGraph` has these **sequential nodes**:
+
+```mermaid
+graph TD
+    A["1. COLLECT SYMPTOMS<br/>(Ask 3-6 follow-up questions)"] --> B{"2. CLASSIFY SEVERITY<br/>(DistilBERT + Red Flags)"}
+    B -->|"CRITICAL"| F["5. EMERGENCY RESPONSE<br/>(Call 108, alert doctors)"]
+    B -->|"MILD / MODERATE"| C["3. AI ANALYSIS<br/>(Gemini detailed assessment)"]
+    C --> D["4. SUGGEST REMEDIES<br/>(Home remedies + OTC meds)"]
+    D --> E["5. CONNECT DOCTOR<br/>(Show available doctors)"]
+    F --> G["6. GUIDE UNTIL HELP<br/>(First-aid instructions)"]
+```
+
+| Step | Node Name | What It Does | Tech Used |
+|------|-----------|-------------|-----------|
+| 1 | `collect_symptoms` | Asks one question at a time (3-6 total), extracts structured data | Gemini 2.0 Flash + existing question trees |
+| 2 | `classify_severity` | Classifies into MILD / MODERATE / CRITICAL | **DistilBERT** (local, ~50ms) + rule-based red flags |
+| 3 | [analyze_symptoms](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/gemini_service.py#216-313) | Full AI clinical analysis with triage report | Gemini 2.0 Flash |
+| 4 | `suggest_remedies` | Retrieves culturally relevant home remedies | Gemini + built-in remedy database |
+| 5a | `connect_doctor` | For MILD/MODERATE: shows doctor recommendations | Gemini |
+| 5b | `emergency_response` | For CRITICAL: ambulance alert + first-aid | Rule-based + Gemini |
+| 6 | `guide_until_help` | Continues guiding user with first-aid steps | Gemini |
+
+---
+
+## Proposed Changes
+
+### New Agent Package (`backend/app/agents/`)
+
+#### [NEW] [state.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/state.py)
+`AgentState` TypedDict — the single state object flowing through all nodes:
+- `patient_message`, [conversation_history](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/conversational_agent.py#141-153), `symptoms_collected`
+- `category`, `severity`, `is_emergency`
+- `triage_result`, `remedies`, `doctor_advice`
+- `emergency_instructions`, `agent_response`
+- `questions_asked`, `current_step` (tracks which node we're at)
+
+#### [NEW] [emergency_classifier.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/emergency_classifier.py)
+DistilBERT zero-shot classifier for instant emergency pre-screening (~50ms).
+- Labels: `["critical_emergency", "urgent", "normal"]`
+- Used in Step 2 alongside rule-based red flag detection
+
+#### [NEW] [nodes.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/nodes.py)
+All 6 node functions for the graph:
+- `collect_symptoms()` — Uses Gemini + existing [symptom_questionnaires.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/symptom_questionnaires.py) question trees
+- `classify_severity()` — Runs DistilBERT + `check_red_flags()` + vitals rules
+- [analyze_symptoms()](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/gemini_service.py#216-313) — Calls existing `gemini_service.analyze_symptoms()`
+- `suggest_remedies()` — Queries built-in remedy database via Gemini
+- `handle_emergency()` — Generates emergency response (108, first-aid)
+- `connect_doctor()` — Generates doctor recommendation
+- `guide_until_help()` — Provides continuous first-aid guidance
+
+#### [NEW] [remedies.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/remedies.py)
+The 21 natural remedies from the PRD, structured as a searchable database.
+
+#### [NEW] [graph.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/graph.py)
+Builds the LangGraph `StateGraph`, wiring nodes in sequence with conditional edges for emergency routing. Exposes:
+- `run_initial_assessment(message)` → used by `/start`  
+- `run_follow_up(message, session_state)` → used by `/respond`
+- `run_complete(session_state)` → used by `/complete`
+
+---
+
+### Integration with Existing Backend
+
+#### [MODIFY] [conversational_agent.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/conversational_agent.py)
+- [start_interview()](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/conversational_agent.py#259-375): Replace the direct Gemini call with `run_initial_assessment()` from the graph. The graph handles Steps 1-2 (collect first question + emergency pre-screening).
+- [process_response()](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/conversational_agent.py#377-602): Replace with `run_follow_up()`. The graph decides: ask next question (loop Step 1) or move to Step 3-5 (analyze → remedies → doctor/emergency).
+- All existing DB saving logic, session management, and response format stays exactly the same.
+
+#### [MODIFY] [requirements.txt](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/requirements.txt)
+Add: `langgraph`, `langchain-google-genai`, `langchain-core`, `transformers`, `torch`
+
+---
+
+## Verification Plan
+
+### Automated Tests
+```bash
+cd backend
+python -m pytest tests/ -v                  # Existing tests still pass
+python -m pytest tests/test_agents.py -v    # New agent tests
+```
+
+### Manual Verification
+1. Start backend: `uvicorn app.main:app --reload`
+2. Run [test_symptom_agent.ps1](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/test_symptom_agent.ps1) — verify same behavior
+3. Test emergency: Send "chest pain spreading to arm, sweating" → verify `is_emergency: true`
+4. Test full flow: Complete a normal symptom interview → verify remedies in `/complete` response

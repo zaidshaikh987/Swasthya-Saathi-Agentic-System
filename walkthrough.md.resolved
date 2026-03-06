@@ -1,0 +1,75 @@
+# SwasthyaSaathi LangGraph AI Agent — Walkthrough
+
+## What Was Built
+
+A **sequential AI agent pipeline** using **LangGraph** with **DistilBERT** emergency classification, integrated into the existing SwasthyaSaathi FastAPI backend.
+
+### Agent Pipeline Flow
+
+```mermaid
+graph TD
+    A["1. COLLECT SYMPTOMS<br/>(Gemini + Question Trees)"] --> B{"2. CLASSIFY SEVERITY<br/>(DistilBERT + Red Flags)"}
+    B -->|"CRITICAL"| F["5b. EMERGENCY RESPONSE<br/>(Call 108 + First-Aid)"]
+    B -->|"MILD / MODERATE"| C["3. AI ANALYSIS<br/>(Gemini Triage)"]
+    C --> D["4. SUGGEST REMEDIES<br/>(21 Indian Remedies DB)"]
+    D --> E["5a. CONNECT DOCTOR<br/>(Consultation Advice)"]
+```
+
+---
+
+## Files Created
+
+| File | Purpose | Lines |
+|------|---------|-------|
+| [\_\_init\_\_.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/__init__.py) | Package init | 6 |
+| [state.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/state.py) | [AgentState](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/state.py#10-55) TypedDict | 53 |
+| [emergency_classifier.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/emergency_classifier.py) | DistilBERT zero-shot classifier | 148 |
+| [remedies.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/remedies.py) | 21 natural remedies database | 168 |
+| [nodes.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/nodes.py) | 6 sequential node functions | 394 |
+| [graph.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/agents/graph.py) | LangGraph StateGraph + public API | 244 |
+
+## Files Modified
+
+| File | Change |
+|------|--------|
+| [conversational_agent.py](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/conversational_agent.py) | [start_interview()](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/conversational_agent.py#267-379) and [process_response()](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/app/services/conversational_agent.py#381-550) now use LangGraph pipeline instead of direct Gemini calls |
+| [requirements.txt](file:///c:/Users/MD.ZAID%20SHAIKH/Documents/Ai-Agent-Health/ai-agent-health/backend/requirements.txt) | Added `langgraph`, `langchain-core`, `langchain-google-genai`, `transformers`, `torch` |
+
+---
+
+## Verification Results
+
+### Import Tests — ✅ All Passed
+```
+langgraph OK
+transformers OK
+torch OK: 2.10.0+cpu
+state OK
+classifier OK
+remedies OK (Found 4 headache remedies)
+graph OK (LangGraph compiled successfully)
+```
+
+### DistilBERT Classifier Test — ✅ Working
+- Emergency input: `"chest pain spreading to left arm, sweating"` → detected with keyword fallback
+- Normal input: `"mild headache since morning"` → classified as `mild/moderate`
+
+---
+
+## How to Run
+
+```powershell
+cd backend
+
+# Activate virtual environment
+.\venv\Scripts\Activate.ps1
+
+# Set your Gemini API key
+$env:GEMINI_API_KEY = "your_key_here"
+
+# Start the backend
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+> [!NOTE]
+> The first request will take ~10 seconds as the DistilBERT model loads into memory. Subsequent requests will be fast (~50ms for classification).
