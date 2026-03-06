@@ -18,8 +18,8 @@ genai.configure(api_key=settings.GEMINI_API_KEY)
 
 def _get_model():
     """Get the Gemini generative model instance."""
-    # Using gemini-flash-latest which points to the latest stable flash model
-    return genai.GenerativeModel("gemini-flash-latest")
+    # Using gemini-2.0-flash which is the latest stable flash model
+    return genai.GenerativeModel("gemini-2.0-flash")
 
 
 TRIAGE_PROMPT_TEMPLATE = """You are Swasthya Saathi, a medical triage AI assistant designed for rural healthcare in India.
@@ -37,6 +37,7 @@ INSTRUCTIONS:
 4. Give practical recommendations suitable for rural areas.
 5. Assign an urgency score from 1 (lowest) to 10 (highest).
 6. Indicate if a follow-up is needed.
+7. Suggest 1-2 common Over-The-Counter (OTC) medications if appropriate for mild/moderate symptoms (e.g., Paracetamol for fever).
 
 CRITICAL EMERGENCY RULES (override AI judgment):
 - Oxygen saturation (SpO2) below 90% → EMERGENCY
@@ -66,6 +67,9 @@ Respond ONLY with a valid JSON object in this exact format (no markdown, no code
     ],
     "home_remedies": [
         "Home remedy 1 if applicable"
+    ],
+    "otc_medications": [
+        "Common OTC medication 1 if appropriate"
     ]
 }}
 """
@@ -152,6 +156,7 @@ def _local_symptom_analyzer(
         follow_up_timeframe = "Immediately"
         warning_signs = ["Any worsening of symptoms", "Loss of consciousness", "Severe pain"]
         home_remedies = []
+        otc_medications = []
     else:
         # Check for moderate symptoms
         has_moderate = any(keyword in symptom_text for keyword in moderate_keywords)
@@ -174,6 +179,7 @@ def _local_symptom_analyzer(
                 "Eat light, easily digestible foods",
                 "Maintain good hygiene"
             ]
+            otc_medications = ["Basic OTC pain/fever reliever if needed (e.g., Paracetamol)"]
         else:
             severity_level = "mild"
             urgency_score = 3
@@ -192,6 +198,7 @@ def _local_symptom_analyzer(
                 "Use warm/cold compress as appropriate",
                 "Maintain a comfortable room temperature"
             ]
+            otc_medications = ["Basic OTC pain/fever reliever if needed (e.g., Paracetamol)"]
     
     # Build detailed assessment
     symptom_descriptions = [s.get('description', 'Unknown symptom') for s in symptoms[:3]]
@@ -210,6 +217,7 @@ def _local_symptom_analyzer(
         "follow_up_timeframe": follow_up_timeframe,
         "warning_signs": warning_signs,
         "home_remedies": home_remedies,
+        "otc_medications": otc_medications,
     }
 
 

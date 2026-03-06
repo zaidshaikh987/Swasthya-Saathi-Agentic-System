@@ -211,6 +211,7 @@ def perform_triage(session: ConsultationSession, db: Session) -> dict:
         "recommendations": ai_result.get("recommendations", []),
         "warning_signs": ai_result.get("warning_signs", []),
         "home_remedies": ai_result.get("home_remedies", []),
+        "otc_medications": ai_result.get("otc_medications", []),
         "follow_up_needed": ai_result.get("follow_up_needed", False),
         "follow_up_timeframe": ai_result.get("follow_up_timeframe", ""),
         "language": session.language_used,

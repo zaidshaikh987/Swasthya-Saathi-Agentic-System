@@ -193,6 +193,7 @@ def complete_interview(
         recommendations=triage_result.get("recommendations"),
         warning_signs=triage_result.get("warning_signs"),
         home_remedies=triage_result.get("home_remedies"),
+        otc_medications=triage_result.get("otc_medications"),
         follow_up_needed=triage_result.get("follow_up_needed", False),
         follow_up_timeframe=triage_result.get("follow_up_timeframe"),
     )

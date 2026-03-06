@@ -380,6 +380,7 @@ def analyze_symptoms_node(state: AgentState) -> AgentState:
     state["urgency_score"] = triage_result.get("urgency_score", 5)
     state["warning_signs"] = triage_result.get("warning_signs", [])
     state["recommendations"] = triage_result.get("recommendations", [])
+    state["otc_medications"] = triage_result.get("otc_medications", [])
     state["next_step"] = "remedies"
     state["current_node"] = "analyze_symptoms"
 
@@ -430,6 +431,7 @@ def connect_doctor(state: AgentState) -> AgentState:
     category = state.get("category", "general")
     remedies = state.get("remedies", [])
     recommendations = state.get("recommendations", [])
+    otc_medications = state.get("otc_medications", [])
     warning_signs = state.get("warning_signs", [])
     triage_result = state.get("triage_result", {})
 
@@ -437,6 +439,7 @@ def connect_doctor(state: AgentState) -> AgentState:
     remedy_text = ", ".join(remedies[:4]) if remedies else "rest and hydration"
     rec_text = "\n".join([f"- {r}" for r in recommendations[:3]]) if recommendations else ""
     warning_text = ", ".join(warning_signs[:3]) if warning_signs else ""
+    otc_text = ", ".join(otc_medications[:2]) if otc_medications else "None suggested"
 
     summary_prompt = f"""Based on a complete symptom assessment, generate a concise summary for the patient.
 
@@ -444,14 +447,16 @@ Symptom Category: {category}
 Severity: {severity}
 Primary Concern: {triage_result.get('primary_concern', 'Health concern')}
 Suggested Home Remedies: {remedy_text}
+Suggested OTC Medications: {otc_text}
 Recommendations: {rec_text}
 Warning Signs: {warning_text}
 
 Generate a warm, clear 3-4 sentence summary that:
 1. Tells them the severity level in simple terms
 2. Suggests 2-3 specific home remedies they can try
-3. Advises when to see a doctor
-4. Mentions any warning signs to watch for
+3. Suggests any applicable OTC medications mentioned
+4. Advises when to see a doctor
+5. Mentions any warning signs to watch for
 
 Keep it simple and culturally appropriate for Indian patients. Do NOT diagnose."""
 
@@ -459,16 +464,17 @@ Keep it simple and culturally appropriate for Indian patients. Do NOT diagnose."
         response = model.generate_content(summary_prompt)
         final_message = response.text.strip()
     except Exception:
+        msg_otc = f" You can also take {otc_text} if needed." if otc_medications else ""
         if severity == "mild":
             final_message = (
                 f"Based on your symptoms, this appears to be a mild condition. "
-                f"You can try these home remedies: {remedy_text}. "
+                f"You can try these home remedies: {remedy_text}.{msg_otc} "
                 f"If symptoms persist for more than 2-3 days, please consult a doctor."
             )
         else:
             final_message = (
                 f"Based on your symptoms, I would recommend consulting a doctor within 24-48 hours. "
-                f"In the meantime, try: {remedy_text}. "
+                f"In the meantime, try: {remedy_text}.{msg_otc} "
                 f"Watch for these warning signs: {warning_text}."
             )
 

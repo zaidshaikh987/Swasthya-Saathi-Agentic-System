@@ -47,6 +47,7 @@ class AgentState(TypedDict, total=False):
     remedies: list[str]                      # Home remedy suggestions
     recommendations: list[str]              # Doctor/action recommendations
     warning_signs: list[str]                 # Signs to watch for
+    otc_medications: list[str]               # OTC medication suggestions
 
     # ── Output ───────────────────────────────────────────────
     agent_response: str                      # Final message to show the user

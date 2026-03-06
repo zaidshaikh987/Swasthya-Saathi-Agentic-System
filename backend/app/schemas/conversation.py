@@ -79,5 +79,6 @@ class ConversationCompleteResponse(BaseModel):
     recommendations: Optional[List[str]] = None
     warning_signs: Optional[List[str]] = None
     home_remedies: Optional[List[str]] = None
+    otc_medications: Optional[List[str]] = None
     follow_up_needed: bool = False
     follow_up_timeframe: Optional[str] = None
